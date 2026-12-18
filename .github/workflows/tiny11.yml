@@ -1,0 +1,75 @@
+name: Tiny11 VPS (noVNC)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Windows version
+        required: false
+        default: tiny11
+        type: choice
+        options: [tiny11, tiny11-core, 11, 10]
+      hours:
+        description: Hours to keep alive (max 6)
+        required: false
+        default: "6"
+
+jobs:
+  vps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/share/swift /opt/hostedtoolcache || true
+          sudo docker system prune -af || true
+          df -h /
+
+      - name: Start Windows VM
+        run: |
+          docker run -d --name win \
+            -e VERSION="${{ inputs.version || 'tiny11' }}" \
+            -e RAM_SIZE=8G -e CPU_CORES=2 -e DISK_SIZE=16G \
+            -e USERNAME=Docker -e PASSWORD=admin \
+            -p 8006:8006 \
+            --device=/dev/kvm --device=/dev/net/tun --cap-add NET_ADMIN \
+            --stop-timeout 120 ghcr.io/dockur/windows
+
+      - name: Wait for web viewer
+        run: timeout 1200 bash -c 'until curl -sf -o /dev/null http://localhost:8006; do sleep 5; done'
+
+      - name: Publish noVNC tunnel
+        run: |
+          curl -sL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x cloudflared
+          ./cloudflared tunnel --url http://localhost:8006 --no-autoupdate > cf.log 2>&1 &
+          URL=""
+          for i in $(seq 1 90); do
+            URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' cf.log | head -1)
+            [ -n "$URL" ] && break
+            sleep 2
+          done
+          if [ -z "$URL" ]; then echo "no tunnel url"; cat cf.log; exit 1; fi
+          echo "novnc_url=$URL" >> "$GITHUB_ENV"
+          {
+            echo "## Tiny11 VPS ready (installing...)"
+            echo ""
+            echo "### noVNC link: $URL"
+            echo ""
+            echo "Windows login user: Docker / pass: admin"
+            echo "Link tab = public, share mat karna. VM zinda hai jab tak yeh run zinda hai."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::noVNC URL: $URL"
+
+      - name: Keep alive
+        run: |
+          HOURS=${{ inputs.hours || '6' }}
+          END=$(( $(date +%s) + HOURS * 3600 - 300 ))
+          echo "keeping VM alive until $(date -d @$END)"
+          while [ "$(date +%s)" -lt "$END" ]; do
+            if ! docker ps --format '{{.Names}}' | grep -q '^win$'; then
+              echo "container died"; docker logs --tail 40 win; exit 1
+            fi
+            sleep 60
+          done
+          echo "time limit reached"
