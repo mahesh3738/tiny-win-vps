@@ -10,7 +10,8 @@
   "portsAttributes": {
     "8006": {
       "label": "Web",
-      "onAutoForward": "notify"
+      "onAutoForward": "notify",
+      "visibility": "public"
     }
   },
   "otherPortsAttributes": {
