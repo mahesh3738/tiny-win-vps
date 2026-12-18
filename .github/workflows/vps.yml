@@ -42,6 +42,8 @@ jobs:
         run: timeout 1200 bash -c 'until curl -sf -o /dev/null http://localhost:8006; do sleep 5; done'
 
       - name: Publish noVNC tunnel
+        env:
+          GH_TOKEN: *** secrets.GITHUB_TOKEN }}
         run: |
           curl -sL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
           chmod +x cloudflared
