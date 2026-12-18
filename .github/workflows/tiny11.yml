@@ -1,5 +1,8 @@
 name: Tiny11 VPS (noVNC)
 
+permissions:
+  issues: write
+  actions: write
 on:
   workflow_dispatch:
     inputs:
@@ -60,6 +63,14 @@ jobs:
             echo "Link tab = public, share mat karna. VM zinda hai jab tak yeh run zinda hai."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "::notice::noVNC URL: $URL"
+
+          ISSUE=$(gh api repos/$GITHUB_REPOSITORY/issues --paginate -f state=open -q '.[].number' | head -1)
+          gh api -X POST repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments -f body="### noVNC: $URL
+- user Docker / pass admin
+- tab = public, share mat karna
+- run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          echo "$URL" > "$RUNNER_TEMP/novnc_url.txt"
+
 
       - name: Keep alive
         run: |
